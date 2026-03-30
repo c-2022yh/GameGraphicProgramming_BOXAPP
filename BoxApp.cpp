@@ -91,10 +91,14 @@ private:
     float mPhi = XM_PIDIV4;
     float mRadius = 5.0f;
 
-    XMFLOAT3 mPos = { 0, 0, 0 };
+    XMFLOAT3 mPos = { 0, 0, 0 };        //큐브의 초기 위치
+    XMFLOAT3 mTargetPos = { 0, 0, 0 };  //카메라가 바라보는 초기 위치
+
     bool mCameraMode = false; // false: adjust camera / true: adjust cube
 
     POINT mLastMousePos;
+
+
 };
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE prevInstance,
@@ -178,17 +182,14 @@ void BoxApp::Update(const GameTimer& gt)
 
     // Build the view matrix.
     XMVECTOR pos = XMVectorSet(x, y, z, 1.0f);
-    XMVECTOR target = XMVectorZero();
-
-    pos += target;
-
+    XMVECTOR target = XMLoadFloat3(&mTargetPos);
     XMVECTOR up = XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+    pos += target;
 
     XMMATRIX view = XMMatrixLookAtLH(pos, target, up);
     XMStoreFloat4x4(&mView, view);
-    
-    XMMATRIX world = XMLoadFloat4x4(&mWorld);
-    world *= XMMatrixTranslation(mPos.x, mPos.y, mPos.z);
+
+    XMMATRIX world = XMMatrixTranslation(mPos.x, mPos.y, mPos.z);
     XMMATRIX proj = XMLoadFloat4x4(&mProj);
     XMMATRIX worldViewProj = world*view*proj;
 
@@ -278,12 +279,13 @@ void BoxApp::OnMouseDown(WPARAM btnState, int x, int y)
 {
     mLastMousePos.x = x;
     mLastMousePos.y = y;
-
+    OutputDebugStringA("MouseDown\n");
     SetCapture(mhMainWnd);
 }
 
 void BoxApp::OnMouseUp(WPARAM btnState, int x, int y)
 {
+    OutputDebugStringA("MouseUp\n");
     ReleaseCapture();
 }
 
@@ -324,6 +326,20 @@ void BoxApp::OnKeyboardDown(WPARAM btnState) {
     ss << "[OnKeyboardDown]: " << char(btnState) << std::endl;
     OutputDebugStringA(ss.str().c_str());
 
+    if (btnState == 'O')
+    {
+        if (mCameraMode)
+        {
+            mCameraMode = false;
+            OutputDebugStringA("CubeMode On\n");
+        }
+        else
+        {
+            mCameraMode = true;
+            OutputDebugStringA("CameraMode On\n");
+        }
+    }
+
     
 
 }
@@ -332,18 +348,52 @@ void BoxApp::OnKeyboardInput(const GameTimer& gt)
 {
     const float dt = gt.DeltaTime();
     float vel = 1.f;
-    if (GetAsyncKeyState('W') & 0x8000)
-        mPos.z += vel * dt;
-    if (GetAsyncKeyState('S') & 0x8000)
-        mPos.z -= vel * dt;
-    if (GetAsyncKeyState('A') & 0x8000)
-        mPos.x -= vel * dt;
-    if (GetAsyncKeyState('D') & 0x8000)
-        mPos.x += vel * dt;
-    if (GetAsyncKeyState('R') & 0x8000)
-        mPos.y -= vel * dt;
-    if (GetAsyncKeyState('F') & 0x8000)
-        mPos.y += vel * dt;
+
+    //구면좌표계->직교좌표계로 변환
+    //타겟 중심(카메라가 보고 있는 좌표) 를 기준으로 한 카메라의 xyz좌표
+    float x = mRadius * sinf(mPhi) * cosf(mTheta);
+    float z = mRadius * sinf(mPhi) * sinf(mTheta);
+    float y = mRadius * cosf(mTheta);
+    
+    XMVECTOR curPos = XMVectorSet(x, y, z, 1.0f);   //카메라의 현재 위치
+    XMVECTOR curTarget = XMLoadFloat3(&mPos);       //카메라가 보고 있는 지점
+
+
+    XMVECTOR lookVector = XMVector3Normalize(curTarget - curPos);                //앞(Look)
+    XMVECTOR up = XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);                           //수직벡터
+    XMVECTOR rightVector = XMVector3Normalize(XMVector3Cross(up, lookVector));   //오른쪽(Right)
+    XMVECTOR upVector = XMVector3Normalize(XMVector3Cross(lookVector, rightVector));//위(Up)
+
+
+    XMVECTOR moveDirection = XMVectorSet(0, 0, 0, 0); //실제로 어디로 이동하는지에 대한 변수
+
+
+    //입력받은 키 기준으로 방향 더해주기
+    if (GetAsyncKeyState('W') & 0x8000) moveDirection += lookVector;
+    if (GetAsyncKeyState('S') & 0x8000) moveDirection -= lookVector;
+    if (GetAsyncKeyState('A') & 0x8000) moveDirection -= rightVector;
+    if (GetAsyncKeyState('D') & 0x8000) moveDirection += rightVector;
+    if (GetAsyncKeyState('R') & 0x8000) moveDirection += upVector;
+    if (GetAsyncKeyState('F') & 0x8000) moveDirection -= upVector;
+
+
+
+
+    //실제 이동 적용하는 부분
+    moveDirection = XMVector3Normalize(moveDirection);
+    XMVECTOR delta = moveDirection * vel * dt;
+
+    if (mCameraMode) //카메라 모드
+    {
+        XMVECTOR t = XMLoadFloat3(&mTargetPos);
+        XMStoreFloat3(&mTargetPos, t + delta);
+    }
+    else //큐브 모드
+    {
+        XMVECTOR p = XMLoadFloat3(&mPos);
+        XMStoreFloat3(&mPos, p + delta);
+    }
+    
 }
 
 void BoxApp::BuildDescriptorHeaps()
