@@ -176,9 +176,9 @@ void BoxApp::Update(const GameTimer& gt)
     OnKeyboardInput(gt);
 
     // Convert Spherical to Cartesian coordinates.
-    float x = mRadius*sinf(mPhi)*cosf(mTheta);
-    float z = mRadius*sinf(mPhi)*sinf(mTheta);
-    float y = mRadius*cosf(mPhi);
+    float x = mRadius * sinf(mPhi) * cosf(mTheta);
+    float z = mRadius * sinf(mPhi) * sinf(mTheta);
+    float y = mRadius * cosf(mPhi);
 
     // Build the view matrix.
     XMVECTOR pos = XMVectorSet(x, y, z, 1.0f);
@@ -347,16 +347,17 @@ void BoxApp::OnKeyboardDown(WPARAM btnState) {
 void BoxApp::OnKeyboardInput(const GameTimer& gt)
 {
     const float dt = gt.DeltaTime();
-    float vel = 1.f;
+    float vel = 2.f;
 
     //구면좌표계->직교좌표계로 변환
     //타겟 중심(카메라가 보고 있는 좌표) 를 기준으로 한 카메라의 xyz좌표
     float x = mRadius * sinf(mPhi) * cosf(mTheta);
     float z = mRadius * sinf(mPhi) * sinf(mTheta);
-    float y = mRadius * cosf(mTheta);
+    float y = mRadius * cosf(mPhi);
     
     XMVECTOR curPos = XMVectorSet(x, y, z, 1.0f);   //카메라의 현재 위치
-    XMVECTOR curTarget = XMLoadFloat3(&mPos);       //카메라가 보고 있는 지점
+    XMVECTOR curTarget = XMLoadFloat3(&mTargetPos);       //카메라가 보고 있는 지점
+    curPos += curTarget;
 
 
     XMVECTOR lookVector = XMVector3Normalize(curTarget - curPos);                //앞(Look)
